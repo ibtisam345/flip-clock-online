@@ -416,7 +416,15 @@
       if (!document.hidden && wanted && !sentinel) acquire();
     });
   }
-  if (notes.length) status.textContent = notes.join(" ");
+    if (notes.length) status.textContent = notes.join(" ");
+
+  /* ---------- keyboard shortcuts: F = full screen, T = HH:MM / HH:MM:SS ---------- */
+  addEventListener("keydown", e => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;   // leave Ctrl+T, Cmd+F etc. alone
+    const k = e.key.toLowerCase();
+    if (k === "f") fullBtn.click();
+    else if (k === "t") formatBtn.click();
+  });
 })();
 </script>
 </body>
