@@ -139,16 +139,82 @@
   }
   body.idle .controls:not(:focus-within) { opacity: 0; pointer-events: none; }
   .buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 0 12px; }
-  button {
-    font: inherit; font-size: 13px; letter-spacing: .02em; color: #9a9a9a; background: rgba(0,0,0,.7);
-    border: 1px solid #2c2c2c; border-radius: 999px; padding: 10px 18px; min-height: 40px; cursor: pointer;
-    transition: color .2s, border-color .2s, background .2s;
-  }
-  button:hover:not(:disabled) { border-color: #555; color: #d0d0d0; }
-  button[aria-pressed="true"] { color: #d6d6d6; border-color: #555; background: #141414; }
-  button:disabled { opacity: .45; cursor: not-allowed; }
-  button:focus-visible { outline: 2px solid #8ab4ff; outline-offset: 3px; }
-  .status { min-height: 1.2em; font-size: 12px; color: var(--muted); text-align: center; padding: 0 16px; }
+
+button {
+  font: inherit;
+  font-size: 13px;
+  letter-spacing: .02em;
+  color: #9a9a9a;
+  background: rgba(0,0,0,.7);
+  border: 1px solid #2c2c2c;
+  border-radius: 999px;
+  padding: 10px 18px;
+  min-height: 40px;
+  cursor: pointer;
+  transition: color .2s, border-color .2s, background .2s;
+}
+
+/* Keyboard shortcut keys */
+button kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  margin-left: 7px;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  color: #888;
+  background: #181818;
+  border: 1px solid #353535;
+  border-radius: 4px;
+  box-shadow: 0 2px 0 #252525;
+  vertical-align: middle;
+  transition: color .2s, border-color .2s;
+}
+
+button:hover:not(:disabled) {
+  border-color: #555;
+  color: #d0d0d0;
+}
+
+button:hover:not(:disabled) kbd {
+  color: #ddd;
+  border-color: #555;
+}
+
+button[aria-pressed="true"] {
+  color: #d6d6d6;
+  border-color: #555;
+  background: #141414;
+}
+
+button[aria-pressed="true"] kbd {
+  color: #bbb;
+  background: #202020;
+}
+
+button:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+button:focus-visible {
+  outline: 2px solid #8ab4ff;
+  outline-offset: 3px;
+}
+
+.status {
+  min-height: 1.2em;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+  padding: 0 16px;
+}
+
 
   @media (orientation: portrait) {
     :root { --h: min(calc(var(--aw) * 0.9), calc(var(--vh) * 26)); }
@@ -194,18 +260,35 @@
 
 <div class="controls" id="controls">
   <div class="buttons" id="pomoButtons" hidden>
-    <button id="pomoStart" type="button">Start</button>
-    <button id="pomoReset" type="button">Reset</button>
-    <button id="pomoSkip" type="button">Skip</button>
-  </div>
-  <div class="buttons">
-    <button id="format" type="button">HH:MM:SS</button>
-    <button id="pomoToggle" type="button" aria-pressed="false">Pomodoro</button>
-    <button id="theme" type="button">Theme</button>
-    <button id="full" type="button" aria-pressed="false">Full screen</button>
-    <button id="wake" type="button" aria-pressed="false">Keep screen on</button>
-  </div>
-  <div class="status" id="status" role="status" aria-live="polite"></div>
+  <button id="pomoStart" type="button">
+    <span id="pomoStartLabel">Start</span> <kbd>Space</kbd>
+  </button>
+  <button id="pomoReset" type="button">Reset</button>
+  <button id="pomoSkip" type="button">Skip</button>
+</div>
+
+<div class="buttons">
+  <button id="format" type="button">
+    <span id="formatLabel">HH:MM:SS</span> <kbd>T</kbd>
+  </button>
+
+  <button id="pomoToggle" type="button" aria-pressed="false">
+    Pomodoro <kbd>P</kbd>
+  </button>
+
+  <button id="theme" type="button">
+    <span id="themeLabel">Theme</span> <kbd>C</kbd>
+  </button>
+
+  <button id="full" type="button" aria-pressed="false">
+    <span id="fullLabel">Full screen</span> <kbd>F</kbd>
+  </button>
+
+  <button id="wake" type="button" aria-pressed="false">
+    <span id="wakeLabel">Keep screen on</span> <kbd>S</kbd>
+  </button>
+</div>
+<div class="status" id="status" role="status" aria-live="polite"></div>
 </div>
 
 <script>
@@ -301,14 +384,15 @@
 
   /* ---------- format toggle (HH:MM / HH:MM:SS) ---------- */
   const formatBtn = document.getElementById("format");
+  const formatLabel = document.getElementById("formatLabel");
   let format = "hms";
   try { if (localStorage.getItem("flipclock-format") === "hm") format = "hm"; } catch (_) {}
 
   function applyFormat(next, fromUser) {
     format = next;
     root.dataset.format = next;
-    formatBtn.textContent = next === "hms" ? "HH:MM:SS" : "HH:MM";
-    formatBtn.setAttribute("aria-label", "Time format, currently " + formatBtn.textContent + ". Press to switch.");
+    formatLabel.textContent = next === "hms" ? "HH:MM:SS" : "HH:MM";
+    formatBtn.setAttribute("aria-label", "Time format, currently " + formatLabel.textContent + ". Press to switch.");
     cards.s.reset();                         // seconds start instantly, no stale flip
     if (next === "hms" && fromUser) {
       cards.s.el.classList.remove("appear");
@@ -327,6 +411,7 @@
     ["red", "Night red"], ["blue", "Ice"], ["violet", "Violet"]
   ];
   const themeBtn = document.getElementById("theme");
+  const themeLabel = document.getElementById("themeLabel");
   let themeIdx = 0;
   try {
     const i = THEMES.findIndex(t => t[0] === localStorage.getItem("flipclock-theme"));
@@ -336,7 +421,7 @@
   function applyTheme(i, fromUser) {
     themeIdx = i;
     root.dataset.theme = THEMES[i][0];
-    themeBtn.textContent = "Theme: " + THEMES[i][1];
+    themeLabel.textContent = "Theme: " + THEMES[i][1];
     if (fromUser) { try { localStorage.setItem("flipclock-theme", THEMES[i][0]); } catch (_) {} }
   }
   themeBtn.addEventListener("click", () => applyTheme((themeIdx + 1) % THEMES.length, true));
@@ -352,6 +437,7 @@
   const pomoButtons = document.getElementById("pomoButtons");
   const pomoLabel   = document.getElementById("pomoLabel");
   const startBtn    = document.getElementById("pomoStart");
+  const startLabel  = document.getElementById("pomoStartLabel");
   const resetBtn    = document.getElementById("pomoReset");
   const skipBtn     = document.getElementById("pomoSkip");
   const baseTitle   = document.title;
@@ -389,7 +475,7 @@
       : PHASE_NAME[pomo.phase];
   }
   function syncPomoUi() {
-    startBtn.textContent = pomo.running ? "Pause"
+    startLabel.textContent = pomo.running ? "Pause"
       : (pomo.remaining < phaseMs(pomo.phase) ? "Resume" : "Start");
     root.dataset.phase = pomo.phase === "focus" ? "focus" : "break";
     pomoLabel.textContent = labelText();
@@ -542,6 +628,7 @@
 
   /* ---------- full screen ---------- */
   const fullBtn = document.getElementById("full");
+  const fullLabel = document.getElementById("fullLabel");
   const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
   const canFs = !!(root.requestFullscreen || root.webkitRequestFullscreen);
   const notes = [];
@@ -549,7 +636,7 @@
   function fsUi() {
     const on = !!fsEl();
     fullBtn.setAttribute("aria-pressed", String(on));
-    fullBtn.textContent = on ? "Exit full screen" : "Full screen";
+    fullLabel.textContent = on ? "Exit full screen" : "Full screen";
   }
   if (!canFs) {
     fullBtn.disabled = true;
@@ -569,6 +656,7 @@
 
   /* ---------- Wake Lock ---------- */
   const wakeBtn = document.getElementById("wake");
+  const wakeLabel = document.getElementById("wakeLabel");
   let sentinel = null;
   let wanted = false;
   let busy = false;
@@ -576,7 +664,7 @@
   function wakeState() {
     const on = !!sentinel;
     wakeBtn.setAttribute("aria-pressed", String(on));
-    wakeBtn.textContent = on ? "Screen stays on" : "Keep screen on";
+    wakeLabel.textContent = on ? "Screen stays on" : "Keep screen on";
   }
   async function acquire() {
     if (busy || sentinel) return;
@@ -619,12 +707,13 @@
   }
     if (notes.length) status.textContent = notes.join(" ");
 
-  /* ---------- keyboard shortcuts: F = full screen, T = HH:MM / HH:MM:SS ---------- */
+  /* ---------- keyboard shortcuts: F = full screen, T = format, S = stay screen on ---------- */
   addEventListener("keydown", e => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;   // leave Ctrl+T, Cmd+F etc. alone
     const k = e.key.toLowerCase();
     if (k === "f") fullBtn.click();
     else if (k === "t") formatBtn.click();
+    else if (k === "s") wakeBtn.click();
   });
 })();
 </script>
