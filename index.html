@@ -17,12 +17,17 @@
 <div class="pomo-label" id="pomoLabel" role="status" hidden></div>
 
 <div class="controls" id="controls">
-  <div class="buttons" id="pomoButtons" hidden>
-  <button id="pomoStart" type="button">
-    <span id="pomoStartLabel">Start</span> <kbd>Space</kbd>
-  </button>
+  <div class="buttons" id="pomoSettings" hidden>
+  <label>Focus <input id="set-focus" type="number" min="1" max="180"></label>
+  <label>Short <input id="set-short" type="number" min="1" max="180"></label>
+  <label>Long <input id="set-long" type="number" min="1" max="180"></label>
+  <label>Rounds <input id="set-every" type="number" min="1" max="12"></label>
+</div>
+<div class="buttons" id="pomoButtons" hidden>
+  <button id="pomoStart" type="button"><span id="pomoStartLabel">Start</span> <kbd>Space</kbd></button>
   <button id="pomoReset" type="button">Reset</button>
   <button id="pomoSkip" type="button">Skip</button>
+  <button id="pomoTimes" type="button">Set times</button>
 </div>
 
 <div class="buttons">
@@ -33,6 +38,8 @@
   <button id="pomoToggle" type="button" aria-pressed="false">
     Pomodoro <kbd>P</kbd>
   </button>
+  <button id="upToggle" type="button" aria-pressed="false">Count up <kbd>U</kbd></button>
+  <button id="stats" type="button">Statistics</button>
 
   <button id="theme" type="button">
     <span id="themeLabel">Theme</span> <kbd>C</kbd>
@@ -49,6 +56,7 @@
 <div class="status" id="status" role="status" aria-live="polite"></div>
 </div>
 
+<script src="sessions.js"></script>
 <script src="script.js"></script>
 </body>
 </html>
