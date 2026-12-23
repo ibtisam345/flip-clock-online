@@ -134,24 +134,24 @@
   applyTheme(themeIdx, false);
 
   /* ---------- Pomodoro ---------- */
-  const POMO = { focus: 25, short: 5, long: 15, every: 4, autoStart: true };   // minutes; edit freely
+  /* ---------- Pomodoro ---------- */
+  const POMO = { focus: 25, short: 5, long: 15, every: 4, ...Sessions.get("flipclock-pomo", {}) };
   const PHASE_NAME = { focus: "Focus", short: "Short break", long: "Long break" };
-  const pomo = { active: false, running: false, phase: "focus", round: 1,
-                 remaining: POMO.focus * 60000, endAt: 0 };
-
-  const pomoBtn     = document.getElementById("pomoToggle");
-  const pomoButtons = document.getElementById("pomoButtons");
-  const pomoLabel   = document.getElementById("pomoLabel");
-  const startBtn    = document.getElementById("pomoStart");
-  const startLabel  = document.getElementById("pomoStartLabel");
-  const resetBtn    = document.getElementById("pomoReset");
-  const skipBtn     = document.getElementById("pomoSkip");
-  const baseTitle   = document.title;
-
-  const p2 = n => String(n).padStart(2, "0");
   const phaseMs = ph => POMO[ph] * 60000;
+  const pomo = { running: false, phase: "focus", round: 1,
+                 total: phaseMs("focus"), remaining: phaseMs("focus"), endAt: 0 };
+  const up = Sessions.get("flipclock-up", { acc: 0, startAt: 0 });   // survives reload
+  const DAY_CAP = 86399000;                                          // 23:59:59
+  let mode = "clock";
 
-  /* sound: the audio context is created from a button press so browsers allow it */
+  const $ = id => document.getElementById(id);
+  const pomoBtn = $("pomoToggle"), upBtn = $("upToggle"), pomoButtons = $("pomoButtons"),
+        pomoLabel = $("pomoLabel"), startBtn = $("pomoStart"), startLabel = $("pomoStartLabel"),
+        resetBtn = $("pomoReset"), skipBtn = $("pomoSkip"), timesBtn = $("pomoTimes"),
+        settings = $("pomoSettings");
+  const baseTitle = document.title;
+  const p2 = n => String(n).padStart(2, "0");
+
   let audioCtx = null;
   function ensureAudio() {
     try {
@@ -166,114 +166,154 @@
     const t0 = audioCtx.currentTime;
     [0, 0.25, 0.5].forEach(off => {
       const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-      o.type = "sine"; o.frequency.value = 880;
-      g.gain.setValueAtTime(0.0001, t0 + off);
-      g.gain.exponentialRampToValueAtTime(0.25, t0 + off + 0.02);
+      o.frequency.value = 880;
+      g.gain.setValueAtTime(0.25, t0 + off);
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + off + 0.2);
       o.connect(g).connect(audioCtx.destination);
       o.start(t0 + off); o.stop(t0 + off + 0.22);
     });
   }
 
-  function labelText() {
-    return pomo.phase === "focus"
-      ? "Focus · " + pomo.round + " of " + POMO.every
+  const upMs = () => Math.min(DAY_CAP, up.acc + (up.startAt ? Date.now() - up.startAt : 0));
+  const saveUp = () => Sessions.set("flipclock-up", up);
+
+  function syncUi() {
+    const isUp = mode === "up";
+    const running = isUp ? !!up.startAt : pomo.running;
+    const started = isUp ? up.acc > 0 : pomo.remaining < pomo.total;
+    startLabel.textContent = running ? "Pause" : started ? "Resume" : "Start";
+    resetBtn.textContent = isUp ? "Save and reset" : "Reset";
+    skipBtn.hidden = timesBtn.hidden = isUp;
+    if (mode === "pomo") root.dataset.phase = pomo.phase === "focus" ? "focus" : "break";
+    else delete root.dataset.phase;
+    pomoLabel.textContent = isUp ? "Count up"
+      : pomo.phase === "focus" ? "Focus · " + pomo.round + " of " + POMO.every
       : PHASE_NAME[pomo.phase];
   }
-  function syncPomoUi() {
-    startLabel.textContent = pomo.running ? "Pause"
-      : (pomo.remaining < phaseMs(pomo.phase) ? "Resume" : "Start");
-    root.dataset.phase = pomo.phase === "focus" ? "focus" : "break";
-    pomoLabel.textContent = labelText();
-  }
 
+  function logFocus(end) {
+    if (pomo.phase === "focus") Sessions.add("focus", pomo.total - Math.max(0, pomo.remaining), end);
+  }
+  function loadPhase() { pomo.total = pomo.remaining = phaseMs(pomo.phase); }
   function advance() {
     if (pomo.phase === "focus") {
-      pomo.phase = (pomo.round % POMO.every === 0) ? "long" : "short";
+      pomo.phase = pomo.round >= POMO.every ? "long" : "short";
     } else {
       pomo.round = pomo.phase === "long" ? 1 : pomo.round + 1;
       pomo.phase = "focus";
     }
-    pomo.remaining = phaseMs(pomo.phase);
+    loadPhase();
   }
-
   function phaseDone() {
     beep();
     try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (_) {}
-    const finished = pomo.phase;
+    pomo.remaining = 0;
+    logFocus(pomo.endAt);
+    status.textContent = pomo.phase === "focus" ? "Focus session saved. Time for a break."
+                                                : "Break over. Back to focus.";
     advance();
-    if (POMO.autoStart) { pomo.running = true; pomo.endAt = Date.now() + pomo.remaining; }
-    else pomo.running = false;
-    status.textContent = finished === "focus" ? "Focus session done. Time for a break."
-                                              : "Break over. Back to focus.";
-    syncPomoUi();
+    pomo.endAt = Date.now() + pomo.remaining;   // next phase starts by itself
+    syncUi();
   }
 
+  function show(mm, ss, hh) {
+    const animate = !document.hidden;
+    const parts = hh === undefined ? [mm, ss] : [hh, mm, ss];
+    [cards.h, cards.m, cards.s].forEach((c, i) => { if (parts[i] !== undefined) c.set(parts[i], animate); });
+    document.title = parts.join(":") + " · " + pomoLabel.textContent;
+    clock.setAttribute("aria-label", pomoLabel.textContent + " " + parts.join(":"));
+  }
   function renderPomo() {
     if (pomo.running) {
       pomo.remaining = pomo.endAt - Date.now();
       if (pomo.remaining <= 0) phaseDone();
     }
     const secs = Math.max(0, Math.ceil(pomo.remaining / 1000));
-    const mm = p2(Math.floor(secs / 60)), ss = p2(secs % 60);
-    const animate = !document.hidden;
-    cards.h.set(mm, animate);
-    cards.m.set(ss, animate);
-    document.title = mm + ":" + ss + " · " + PHASE_NAME[pomo.phase];
-    clock.setAttribute("aria-label", PHASE_NAME[pomo.phase] + " " + mm + ":" + ss);
+    show(p2(Math.floor(secs / 60)), p2(secs % 60));
+  }
+  function finishUp(end) {
+    const saved = Sessions.add("countup", upMs(), end);
+    up.acc = up.startAt = 0;
+    saveUp();
+    status.textContent = saved ? "Session saved." : "Not saved: under 1 minute.";
+    syncUi();
+  }
+  function renderUp() {
+    if (up.startAt && upMs() >= DAY_CAP) finishUp(up.startAt + DAY_CAP - up.acc);
+    const s = Math.floor(upMs() / 1000);
+    show(p2(Math.floor(s / 60) % 60), p2(s % 60), p2(Math.floor(s / 3600)));
   }
 
-  function setPomo(on) {
-    if (on === pomo.active) return;
-    if (!on && pomo.running) {                       // leaving pauses the timer
+  function setMode(next) {
+    if (mode === "pomo" && pomo.running) {          // leaving pauses Pomodoro
       pomo.remaining = Math.max(0, pomo.endAt - Date.now());
       pomo.running = false;
     }
-    pomo.active = on;
-    if (on) { root.dataset.mode = "pomo"; ensureAudio(); }
-    else { delete root.dataset.mode; delete root.dataset.phase; document.title = baseTitle; }
-    pomoBtn.setAttribute("aria-pressed", String(on));
-    pomoButtons.hidden = !on;
-    pomoLabel.hidden = !on;
-    formatBtn.disabled = on;
-    cards.h.reset(); cards.m.reset(); cards.s.reset();   // no stray flips when switching
-    if (on) { syncPomoUi(); renderPomo(); } else render();
+    mode = next;
+    if (mode === "clock") { delete root.dataset.mode; document.title = baseTitle; }
+    else { root.dataset.mode = mode; ensureAudio(); }
+    pomoBtn.setAttribute("aria-pressed", String(mode === "pomo"));
+    upBtn.setAttribute("aria-pressed", String(mode === "up"));
+    pomoButtons.hidden = pomoLabel.hidden = mode === "clock";
+    settings.hidden = true;
+    formatBtn.disabled = mode !== "clock";
+    cards.h.reset(); cards.m.reset(); cards.s.reset();
+    status.textContent = "";
+    syncUi(); render();
   }
-
-  pomoBtn.addEventListener("click", () => setPomo(!pomo.active));
+  pomoBtn.addEventListener("click", () => setMode(mode === "pomo" ? "clock" : "pomo"));
+  upBtn.addEventListener("click", () => setMode(mode === "up" ? "clock" : "up"));
+  $("stats").addEventListener("click", () => window.open("stats.html", "_blank"));
 
   startBtn.addEventListener("click", () => {
     ensureAudio();
-    if (pomo.running) {
+    status.textContent = "";
+    if (mode === "up") {
+      if (up.startAt) { up.acc = upMs(); up.startAt = 0; }
+      else up.startAt = Date.now();
+      saveUp();
+    } else if (pomo.running) {
       pomo.remaining = Math.max(0, pomo.endAt - Date.now());
       pomo.running = false;
     } else {
       pomo.endAt = Date.now() + pomo.remaining;
       pomo.running = true;
     }
-    status.textContent = "";
-    syncPomoUi(); renderPomo();
+    syncUi(); render();
   });
-  resetBtn.addEventListener("click", () => {
-    pomo.running = false;
-    pomo.remaining = phaseMs(pomo.phase);
-    status.textContent = "";
-    syncPomoUi(); renderPomo();
-  });
-  skipBtn.addEventListener("click", () => {
-    advance();
+  function endPhase(skip) {
+    if (pomo.running) pomo.remaining = pomo.endAt - Date.now();
+    logFocus();
+    if (skip) advance(); else { pomo.running = false; loadPhase(); }
     if (pomo.running) pomo.endAt = Date.now() + pomo.remaining;
     status.textContent = "";
-    syncPomoUi(); renderPomo();
+    syncUi(); render();
+  }
+  resetBtn.addEventListener("click", () => {
+    if (mode === "up") { finishUp(); render(); } else endPhase(false);
+  });
+  skipBtn.addEventListener("click", () => endPhase(true));
+
+  timesBtn.addEventListener("click", () => { settings.hidden = !settings.hidden; });
+  ["focus", "short", "long", "every"].forEach(k => {
+    const input = $("set-" + k);
+    input.value = POMO[k];
+    input.addEventListener("change", () => {
+      POMO[k] = Math.min(+input.max, Math.max(1, Math.round(+input.value) || 1));
+      input.value = POMO[k];
+      Sessions.set("flipclock-pomo", POMO);
+      if (!pomo.running && pomo.remaining === pomo.total) loadPhase();
+      syncUi(); render();
+    });
   });
 
-  /* shortcuts: P = Pomodoro, C = change theme, Space = start/pause */
   addEventListener("keydown", e => {
-    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.target.tagName === "INPUT") return;
     const k = e.key.toLowerCase();
     if (k === "p") pomoBtn.click();
+    else if (k === "u") upBtn.click();
     else if (k === "c") themeBtn.click();
-    else if (e.code === "Space" && pomo.active && document.activeElement === document.body) {
+    else if (e.code === "Space" && mode !== "clock" && document.activeElement === document.body) {
       e.preventDefault(); startBtn.click();
     }
   });
@@ -283,7 +323,8 @@
   let first = true;
 
   function render() {
-    if (pomo.active) {renderPomo(); return;}
+    if (mode === "pomo") return renderPomo();
+    if (mode === "up") return renderUp();
     const d = new Date();
     const h24 = d.getHours();
     const h12 = h24 % 12 || 12;
