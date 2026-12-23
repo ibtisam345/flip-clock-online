@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clock statistics</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  html, body { height: auto; }
+  body { display: block; overflow: auto; max-width: 600px; margin: auto; padding: 24px; color: #ccc; }
+  h1, h2 { color: var(--digit); }
+  li { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 8px 0; }
+  ul { list-style: none; padding: 0; }
+  meter { flex: 1; }
+</style>
+</head>
+<body>
+<a href="index.html" style="color:var(--digit)">Back to clock</a>
+<h1>Statistics</h1>
+<p id="summary"></p>
+<h2>Last 7 days</h2>
+<ul id="days"></ul>
+<h2>Sessions</h2>
+<p><label>Keep for (days) <input id="keep" type="number" min="1" max="365"></label>
+<button id="clear" type="button">Delete all</button></p>
+<ul id="list"></ul>
+<script src="sessions.js"></script>
+<script>
+  const $ = id => document.getElementById(id);
+  document.documentElement.dataset.theme = localStorage.getItem("flipclock-theme") || "classic";
+  const fmt = s => Math.floor(s / 3600) + "h " + Math.floor(s / 60) % 60 + "m";
+  const sum = a => a.reduce((t, s) => t + s.secs, 0);
+  const day = t => new Date(t).toLocaleDateString();
+  function el(tag, text) { const e = document.createElement(tag); e.textContent = text; return e; }
+
+  function draw() {
+    const all = Sessions.all().sort((a, b) => b.end - a.end);
+    const focus = all.filter(s => s.type === "focus"), up = all.filter(s => s.type === "countup");
+    $("summary").textContent = `Today: ${fmt(sum(all.filter(s => day(s.end) === day(Date.now()))))}. ` +
+      `Focus: ${fmt(sum(focus))} in ${focus.length} sessions. Count up: ${fmt(sum(up))} in ${up.length} sessions.`;
+
+    const week = [...Array(7)].map((_, i) => {
+      const d = new Date(); d.setDate(d.getDate() - i);
+      return [day(d), sum(all.filter(s => day(s.end) === day(d)))];
+    });
+    const max = Math.max(1, ...week.map(w => w[1]));
+    $("days").replaceChildren(...week.map(([name, secs]) => {
+      const li = el("li", ""), bar = el("meter", "");
+      bar.max = max; bar.value = secs;
+      li.append(el("span", name), bar, el("span", fmt(secs)));
+      return li;
+    }));
+
+    $("list").replaceChildren(...all.map(s => {
+      const li = el("li", ""), del = el("button", "Delete");
+      del.onclick = () => { Sessions.remove(s.id); draw(); };
+      li.append(el("span", `${s.type === "focus" ? "Focus" : "Count up"}, ${fmt(s.secs)}, ${new Date(s.end).toLocaleString()}`), del);
+      return li;
+    }));
+    if (!all.length) $("list").append(el("li", "No sessions yet. Finish one on the clock and it shows up here."));
+    $("keep").value = Sessions.keepDays();
+  }
+  $("keep").onchange = () => {
+    const n = Math.min(365, Math.max(1, Math.round(+$("keep").value) || 7));
+    if (n >= Sessions.keepDays() || confirm("Sessions older than " + n + " days will be deleted. Continue?")) Sessions.setKeepDays(n);
+    draw();
+  };
+  $("clear").onclick = () => { if (confirm("Delete all sessions?")) { Sessions.clear(); draw(); } };
+  addEventListener("storage", draw);
+  draw();
+</script>
+</body>
+</html>
