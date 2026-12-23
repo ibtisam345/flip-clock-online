@@ -239,3 +239,16 @@ button:focus-visible {
     text-align: center; font-size: 13px; letter-spacing: .18em;
     text-transform: uppercase; color: var(--muted);
   }
+
+    :root[data-mode="up"] .card.sec { display: block; }
+  :root[data-mode="up"] .meridiem { display: none; }
+  :root[data-mode="up"] { --h: min(calc(var(--aw) * 0.31), calc(var(--vh) * 72)); }
+  @media (orientation: portrait) {
+    :root[data-mode="up"] { --h: min(calc(var(--aw) * 0.9), calc(var(--vh) * 24)); }
+  }
+  label { font-size: 12px; color: var(--muted); }
+  input {
+    width: 60px; padding: 6px; margin-left: 4px; font: inherit;
+    color: var(--digit); background: #111; border: 1px solid #333; border-radius: 8px;
+    -webkit-user-select: text; user-select: text;
+  }
